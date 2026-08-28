@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebSocket WSS Connection Test</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+        .subtitle {
+            color: #666;
+            margin-bottom: 30px;
+        }
+        .test-section {
+            margin-bottom: 30px;
+            padding: 20px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+        }
+        input, button {
+            padding: 10px 15px;
+            font-size: 16px;
+            border-radius: 5px;
+            border: 1px solid #ddd;
+            margin: 5px 0;
+        }
+        input {
+            width: calc(100% - 30px);
+        }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .log {
+            background: #1e1e1e;
+            color: #d4d4d4;
+            padding: 15px;
+            border-radius: 5px;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            max-height: 300px;
+            overflow-y: auto;
+            margin-top: 15px;
+        }
+        .success { color: #4caf50; font-weight: bold; }
+        .error { color: #f44336; font-weight: bold; }
+        .info { color: #2196f3; }
+        .warning { color: #ff9800; }
+        .timestamp { color: #888; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>🔌 WebSocket WSS Connection Test</h1>
+    <p class="subtitle">Test WebSocket connection before iOS implementation</p>
+
+    <div class="test-section">
+        <h3>Step 1: Test Without Authentication</h3>
+        <p>This should FAIL with 401 (which means WebSocket works, just needs JWT)</p>
+        <button onclick="testWithoutAuth()">Test WSS Connection (No Auth)</button>
+        <div id="log1" class="log"></div>
+    </div>
+
+    <div class="test-section">
+        <h3>Step 2: Test With JWT Token</h3>
+        <p>Enter your JWT token to test authenticated connection</p>
+        <input type="text" id="jwtToken" placeholder="Paste your JWT token here..." />
+        <br>
+        <button onclick="testWithAuth()">Test WSS Connection (With JWT)</button>
+        <div id="log2" class="log"></div>
+    </div>
+
+    <div class="test-section">
+        <h3>📋 Results Interpretation</h3>
+        <ul>
+            <li><strong class="success">✅ Connected:</strong> Backend is working perfectly! iOS should work too.</li>
+            <li><strong class="error">❌ 401 Unauthorized:</strong> WebSocket works, but JWT is missing/invalid (expected without token).</li>
+            <li><strong class="error">❌ Timeout/Connection Failed:</strong> Reverse proxy issue - nginx/CloudFlare not configured for WebSocket.</li>
+            <li><strong class="error">❌ SSL Error:</strong> Certificate problem or mixed content (HTTP/HTTPS).</li>
+        </ul>
+    </div>
+</div>
+
+<script>
+    function log(elementId, message, type = 'info') {
+        const logDiv = document.getElementById(elementId);
+        const timestamp = new Date().toLocaleTimeString();
+        const className = type;
+        logDiv.innerHTML += `<div><span class="timestamp">[${timestamp}]</span> <span class="${className}">${message}</span></div>`;
+        logDiv.scrollTop = logDiv.scrollHeight;
+    }
+
+    function clearLog(elementId) {
+        document.getElementById(elementId).innerHTML = '';
+    }
+
+    function testWithoutAuth() {
+        clearLog('log1');
+        log('log1', '🔄 Attempting to connect to WebSocket...', 'info');
+
+        const wsUrl = window.location.protocol === 'https:'
+            ? `wss://${window.location.host}/api/ws`
+            : `ws://${window.location.host}/api/ws`;
+
+        log('log1', `📡 URL: ${wsUrl}`, 'info');
+
+        const ws = new WebSocket(wsUrl);
+        let connected = false;
+
+        const timeout = setTimeout(() => {
+            if (!connected) {
+                ws.close();
+                log('log1', '❌ TIMEOUT: Connection took too long', 'error');
+                log('log1', '🔍 This means: Reverse proxy (nginx/CloudFlare) is blocking WebSocket upgrade', 'error');
+                log('log1', '💡 Fix: Check nginx config for WebSocket upgrade headers', 'warning');
+            }
+        }, 10000);
+
+        ws.onopen = () => {
+            connected = true;
+            clearTimeout(timeout);
+            log('log1', '✅ WebSocket connection opened!', 'success');
+            log('log1', 'ℹ️ Connection will close soon (no JWT = 401 expected)', 'info');
+        };
+
+        ws.onmessage = (event) => {
+            log('log1', `📨 Message received: ${event.data}`, 'info');
+        };
+
+        ws.onerror = (error) => {
+            clearTimeout(timeout);
+            log('log1', '❌ WebSocket error occurred', 'error');
+            console.error('WebSocket error:', error);
+            log('log1', '🔍 Check browser console (F12) for detailed error', 'warning');
+        };
+
+        ws.onclose = (event) => {
+            clearTimeout(timeout);
+            if (event.code === 1002 || event.code === 1008) {
+                log('log1', `❌ Connection closed: ${event.code} - ${event.reason || 'Authentication failed'}`, 'error');
+                log('log1', '✅ GOOD NEWS: WebSocket upgrade works! Just missing JWT (expected)', 'success');
+                log('log1', '💡 iOS should work with proper JWT in Authorization header', 'info');
+            } else {
+                log('log1', `❌ Connection closed: Code ${event.code} - ${event.reason || 'Unknown reason'}`, 'error');
+            }
+        };
+    }
+
+    function testWithAuth() {
+        clearLog('log2');
+        const token = document.getElementById('jwtToken').value.trim();
+
+        if (!token) {
+            log('log2', '❌ Please enter a JWT token', 'error');
+            return;
+        }
+
+        log('log2', '🔄 Attempting to connect with JWT...', 'info');
+
+        const wsUrl = window.location.protocol === 'https:'
+            ? `wss://${window.location.host}/api/ws`
+            : `ws://${window.location.host}/api/ws`;
+
+        log('log2', `📡 URL: ${wsUrl}`, 'info');
+
+        // Note: Browsers cannot send Authorization header in WebSocket constructor
+        // So we use query parameter (backend supports both methods)
+        const wsUrlWithToken = `${wsUrl}?token=${token}`;
+        const ws = new WebSocket(wsUrlWithToken);
+        let connected = false;
+
+        const timeout = setTimeout(() => {
+            if (!connected) {
+                ws.close();
+                log('log2', '❌ TIMEOUT: Connection took too long', 'error');
+                log('log2', '🔍 Possible causes:', 'warning');
+                log('log2', '  1. Reverse proxy blocking WebSocket', 'warning');
+                log('log2', '  2. JWT token is invalid/expired', 'warning');
+                log('log2', '  3. Backend not reachable', 'warning');
+            }
+        }, 10000);
+
+        ws.onopen = () => {
+            connected = true;
+            clearTimeout(timeout);
+            log('log2', '✅ WebSocket connection opened successfully!', 'success');
+            log('log2', '✅ JWT authentication worked!', 'success');
+            log('log2', '💡 iOS will work the same way with Authorization header', 'info');
+            log('log2', 'ℹ️ Connection will stay open. You can test sending messages.', 'info');
+        };
+
+        ws.onmessage = (event) => {
+            log('log2', `📨 Message received: ${event.data}`, 'info');
+        };
+
+        ws.onerror = (error) => {
+            clearTimeout(timeout);
+            log('log2', '❌ WebSocket error occurred', 'error');
+            console.error('WebSocket error:', error);
+            log('log2', '🔍 Check browser console (F12) for detailed error', 'warning');
+        };
+
+        ws.onclose = (event) => {
+            clearTimeout(timeout);
+            if (event.code === 1002 || event.code === 1008) {
+                log('log2', `❌ Authentication failed: ${event.reason || 'Invalid JWT'}`, 'error');
+                log('log2', '🔍 Check if JWT token is valid and not expired', 'warning');
+            } else if (event.code === 1006) {
+                log('log2', `❌ Connection closed abnormally`, 'error');
+                log('log2', '🔍 Possible SSL/TLS issue or proxy problem', 'warning');
+            } else {
+                log('log2', `Connection closed: Code ${event.code} - ${event.reason || 'Unknown'}`, 'info');
+            }
+        };
+    }
+</script>
+</body>
+</html>
+

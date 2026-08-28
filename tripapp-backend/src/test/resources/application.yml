@@ -1,0 +1,22 @@
+spring:
+  profiles:
+    active: test
+  datasource:
+    # Local test database. Never point this at a shared or hosted instance:
+    # the suite runs against a throwaway schema.
+    url: ${TEST_DB_URL:jdbc:postgresql://localhost:5432/tripapp_test}
+    driver-class-name: org.postgresql.Driver
+    username: ${TEST_DB_USER:tripapp}
+    password: ${TEST_DB_PASSWORD:tripapp}
+  jpa:
+    show-sql: false
+
+# Mock provider values for tests
+provider:
+  apple:
+    id: test-apple-client-id
+
+logging:
+  level:
+    root: WARN
+    com.tripapp.backend: INFO

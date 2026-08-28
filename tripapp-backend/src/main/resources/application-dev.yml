@@ -1,0 +1,44 @@
+spring:
+  config:
+    activate:
+      on-profile: dev
+
+  datasource:
+    url: jdbc:postgresql://localhost:5433/tripapp  # Override for local development with SSH tunnel (port 5433 to avoid conflict with local PostgreSQL)
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 2
+      connection-timeout: 20000
+  jpa:
+    show-sql: true
+
+logging:
+  level:
+    org.springframework.security.oauth2.client: DEBUG  # For token exchange logic
+    org.springframework.web.client: TRACE
+    org.springframework.http.client: DEBUG
+    org.springframework.web.client.RestTemplate: DEBUG
+    org.springframework.http.client.support: DEBUG
+    org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver: TRACE
+    org.springframework.web.servlet: DEBUG
+    org.apache.http: DEBUG
+    httpclient.wire: DEBUG
+    # Reduce Swagger UI spam
+    org.springframework.security.web.FilterChainProxy: INFO
+    org.springframework.security.authentication.dao.DaoAuthenticationProvider: INFO
+    org.springframework.security.web.authentication.www.BasicAuthenticationFilter: INFO
+    org:
+      springframework:
+          security: trace
+          cache: TRACE  # Enable cache debugging
+    com.github.benmanes.caffeine: DEBUG  # Caffeine cache logging
+
+
+server:
+  error:
+    include-stacktrace: always
+    include-binding-errors: always
+    include-message: always
+
+#constants
+provider.apple.id: ${PROVIDER_APPLE_CLIENTID}

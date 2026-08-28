@@ -1,0 +1,41 @@
+# ---------- Secrets and local configuration ----------
+.env
+.env.*
+!.env.example
+*.p8
+*.pem
+*.key
+*.jks
+*.p12
+
+# ---------- Build output ----------
+target/
+build/
+*.jar
+*.war
+*.class
+!.mvn/wrapper/maven-wrapper.jar
+
+# ---------- IDE: IntelliJ ----------
+# .idea/workspace.xml stores run-configuration environment variables in
+# cleartext, so the whole directory stays out of version control.
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# ---------- IDE: VS Code / Eclipse / NetBeans ----------
+.vscode/
+.settings/
+.classpath
+.project
+nbproject/private/
+
+# ---------- OS ----------
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------- Logs ----------
+*.log
+logs/

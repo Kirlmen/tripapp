@@ -1,0 +1,105 @@
+name: Build and Deploy to Hetzner
+
+on:
+  push:
+    branches:
+      - main
+
+env:
+  APP_IMAGE: ${{ secrets.APP_IMAGE }}
+  APP_TAG: ${{ github.sha }}
+
+jobs:
+  build_and_push:
+    name: Build & Push Docker Image
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        run: echo "${{ secrets.GHCR_TOKEN }}" | docker login ghcr.io -u "${{ secrets.GHCR_USERNAME }}" --password-stdin
+
+      - name: Build Docker image
+        working-directory: ./tripapp-backend
+        run: docker build -t "${{ env.APP_IMAGE }}:${{ env.APP_TAG }}" -t "${{ env.APP_IMAGE }}:latest" .
+
+      - name: Push Docker image
+        run: |
+          docker push "${{ env.APP_IMAGE }}:${{ env.APP_TAG }}"
+          docker push "${{ env.APP_IMAGE }}:latest"
+
+  deploy:
+    name: Deploy on Hetzner VM
+    runs-on: ubuntu-latest
+    needs: build_and_push
+
+    steps:
+      - name: SSH into VM and deploy
+        uses: appleboy/ssh-action@v0.1.10
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          script: |
+            set -e
+            cd /srv/tripapp
+
+            # Rewrite .env on the VM 
+            cat > .env << 'EOF'
+            # -------- DATABASE --------
+            DB_URL=${{ secrets.DB_URL }}
+            DB_USER=${{ secrets.DB_USER }}
+            DB_PASSWORD=${{ secrets.DB_PASSWORD }}
+
+            # SECRETS 
+            JWT_SECRET=${{ secrets.JWT_SECRET }}
+
+            # Apple Sign-In
+            PROVIDER_APPLE_APP_ID=${{ secrets.PROVIDER_APPLE_APP_ID }}
+            PROVIDER_APPLE_CLIENTID=${{ secrets.PROVIDER_APPLE_CLIENTID }}
+            PROVIDER_APPLE_JWT_SECRET=${{ secrets.PROVIDER_APPLE_JWT_SECRET }}
+            PROVIDER_APPLE_KEYID=${{ secrets.PROVIDER_APPLE_KEYID }}
+            PROVIDER_APPLE_TEAMID=${{ secrets.PROVIDER_APPLE_TEAMID }}
+
+            # Google Sign-In
+            PROVIDER_GOOGLE_CLIENTID=${{ secrets.PROVIDER_GOOGLE_CLIENTID }}
+            PROVIDER_GOOGLE_CLIENTID_PROD=${{ secrets.PROVIDER_GOOGLE_CLIENTID_PROD }}
+            PROVIDER_GOOGLE_REDIRECT_URI=${{ secrets.PROVIDER_GOOGLE_REDIRECT_URI }}
+            PROVIDER_GOOGLE_SECRET=${{ secrets.PROVIDER_GOOGLE_SECRET }}
+
+            # Swagger 
+            SWAGGER_USERNAME=${{ secrets.SWAGGER_USERNAME }}
+            SWAGGER_PASSWORD=${{ secrets.SWAGGER_PASSWORD }}
+
+            # R2 OBJECT 
+            R2_ACCESS_KEY=${{ secrets.R2_ACCESS_KEY }}
+            R2_SECRET_KEY=${{ secrets.R2_SECRET_KEY }}
+
+            # Dynamic SPRING PROFILE  
+            SPRING_PROFILES_ACTIVE=${{ vars.ACTIVE_PROFILE }}
+            
+            # Arcane key
+            ARCANE_ENCRYPTION_KEY=${{ secrets.ARCANE_ENCRYPTION_KEY }}
+            
+            # Public URL of the backend
+            BACKEND_URL=${{ vars.BACKEND_URL }}
+
+            #  Exposed API port
+            PUBLIC_API_PORT=3050
+
+            # Image info for docker compose
+            APP_IMAGE=${{ secrets.APP_IMAGE }}
+            APP_TAG=${{ github.sha }}
+            EOF
+
+            chmod 600 .env
+
+            docker compose -f docker-compose.yml pull api
+            docker compose -f docker-compose.yml up -d api
+
+            # Delete unused images older than 48h
+            docker image prune -a --filter "until=48h" -f
+
+            docker compose -f docker-compose.yml ps

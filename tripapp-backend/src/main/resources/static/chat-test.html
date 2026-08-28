@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>TripApp Chat Tester - Dual User</title>
+    <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; margin: 0; padding: 20px; background: #1a1a2e; color: #eee; }
+        h1 { color: #00d9ff; text-align: center; margin-bottom: 10px; }
+        .subtitle { text-align: center; color: #888; margin-bottom: 20px; }
+
+        /* Setup Section */
+        .setup-section { background: #16213e; padding: 15px; margin-bottom: 20px; border-radius: 8px; }
+        .setup-row { display: flex; gap: 15px; flex-wrap: wrap; align-items: flex-end; }
+        .setup-row > div { flex: 1; min-width: 200px; }
+        label { display: block; margin-bottom: 5px; color: #00d9ff; font-size: 12px; }
+        input, textarea { width: 100%; padding: 8px; border: 1px solid #0f3460;
+                         background: #0f3460; color: #eee; border-radius: 4px; }
+        textarea { resize: vertical; }
+        button { background: #00d9ff; color: #1a1a2e; padding: 8px 16px; border: none;
+                border-radius: 4px; cursor: pointer; font-weight: bold; }
+        button:hover { background: #00b8d4; }
+        button:disabled { background: #555; cursor: not-allowed; }
+        .btn-danger { background: #e94560; }
+        .btn-danger:hover { background: #c73e54; }
+        .btn-success { background: #00ff88; }
+
+        /* Chat Container */
+        .chat-container { display: flex; gap: 20px; height: calc(100vh - 280px); min-height: 400px; }
+
+        /* User Panel */
+        .user-panel { flex: 1; background: #16213e; border-radius: 8px; display: flex; flex-direction: column; overflow: hidden; }
+        .user-panel.user1 { border-top: 3px solid #00d9ff; }
+        .user-panel.user2 { border-top: 3px solid #ff6b6b; }
+
+        .panel-header { padding: 10px 15px; background: #0f3460; display: flex; justify-content: space-between; align-items: center; }
+        .panel-header h3 { margin: 0; font-size: 14px; }
+        .status-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 8px; }
+        .status-dot.online { background: #00ff88; }
+        .status-dot.offline { background: #e94560; }
+
+        .token-input { padding: 10px 15px; background: #0d1b2a; }
+        .token-input textarea { font-size: 11px; height: 60px; }
+        .token-input button { width: 100%; margin-top: 5px; }
+
+        /* Messages Area */
+        .messages { flex: 1; overflow-y: auto; padding: 15px; display: flex; flex-direction: column; gap: 10px; }
+        .message { max-width: 80%; padding: 10px 14px; border-radius: 12px; font-size: 14px; }
+        .message.sent { background: #00d9ff; color: #1a1a2e; align-self: flex-end; border-bottom-right-radius: 4px; }
+        .message.received { background: #0f3460; align-self: flex-start; border-bottom-left-radius: 4px; }
+        .message .meta { font-size: 10px; opacity: 0.7; margin-top: 4px; }
+        .message.sent .meta { text-align: right; }
+
+        .system-message { text-align: center; color: #888; font-size: 12px; padding: 5px; }
+
+        /* Input Area */
+        .input-area { padding: 10px 15px; background: #0f3460; display: flex; gap: 10px; }
+        .input-area input { flex: 1; }
+        .input-area button { padding: 8px 20px; }
+
+        /* Typing Indicator */
+        .typing-indicator { padding: 5px 15px; font-size: 12px; color: #888; font-style: italic; height: 24px; }
+
+        /* Shared Chatroom Info */
+        .chatroom-info { background: #0f3460; padding: 10px 15px; text-align: center; border-radius: 8px; margin-bottom: 10px; }
+        .chatroom-info span { font-family: monospace; color: #00ff88; }
+
+        /* Inbox Styles */
+        .inbox-item { background: #0f3460; padding: 10px; margin-bottom: 8px; border-radius: 4px; border-left: 3px solid #00d9ff; }
+        .inbox-item .inbox-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
+        .inbox-item .inbox-user { color: #00d9ff; font-weight: bold; }
+        .inbox-item .inbox-time { color: #888; font-size: 11px; }
+        .inbox-item .inbox-message { color: #ccc; font-size: 13px; margin-bottom: 5px; }
+        .inbox-item .inbox-unread { background: #e94560; color: white; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <h1>💬 TripApp Chat Tester</h1>
+    <p class="subtitle">Test real-time chat between two users</p>
+
+    <!-- Inbox Testing Section -->
+    <div class="setup-section">
+        <h3 style="color: #00d9ff; margin-top: 0;">📥 Inbox Testing</h3>
+        <div class="setup-row">
+            <div style="flex: 2;">
+                <label>Select User to View Inbox:</label>
+                <div style="display: flex; gap: 10px;">
+                    <button onclick="fetchInbox(1, 0)" id="inboxBtn1" style="flex: 1;">Get User 1 Inbox</button>
+                    <button onclick="fetchInbox(2, 0)" id="inboxBtn2" style="flex: 1;">Get User 2 Inbox</button>
+                </div>
+            </div>
+            <div style="flex: 1;">
+                <label>Inbox Pagination (Page, Size):</label>
+                <div style="display: flex; gap: 5px;">
+                    <input type="number" id="inboxPage" value="0" min="0" style="width: 60px;" placeholder="Page">
+                    <input type="number" id="inboxSize" value="30" min="1" max="100" style="width: 60px;" placeholder="Size">
+                </div>
+            </div>
+        </div>
+        <div class="setup-row" style="margin-top: 10px;">
+            <div style="flex: 1;">
+                <label>Mark as Read:</label>
+                <button onclick="markCurrentChatroomAsRead()" id="markReadBtn" disabled style="width: 100%;">Mark This Chat as Read</button>
+            </div>
+            <div style="flex: 1;">
+                <label>Delete Chat (User 1):</label>
+                <button onclick="deleteChatForUser(1)" id="deleteBtn1" class="btn-danger" disabled style="width: 100%;">🗑️ Delete Chat for User 1</button>
+            </div>
+            <div style="flex: 1;">
+                <label>Delete Chat (User 2):</label>
+                <button onclick="deleteChatForUser(2)" id="deleteBtn2" class="btn-danger" disabled style="width: 100%;">🗑️ Delete Chat for User 2</button>
+            </div>
+        </div>
+        <div id="inboxDisplay" style="margin-top: 15px; display: none;">
+            <h4 style="color: #00ff88; margin: 10px 0 5px 0;">Inbox Results:</h4>
+            <div id="inboxContent" style="background: #0d1b2a; padding: 15px; border-radius: 4px; max-height: 200px; overflow-y: auto;"></div>
+        </div>
+    </div>
+
+    <!-- Setup Section -->
+    <div class="setup-section">
+        <div class="setup-row">
+            <div>
+                <label>User A Provider ID:</label>
+                <input type="text" id="providerIdA" placeholder="e.g., providerId123">
+            </div>
+            <div>
+                <label>User B Provider ID:</label>
+                <input type="text" id="providerIdB" placeholder="e.g., providerId456">
+            </div>
+            <div>
+                <button onclick="createChatroom()" id="createBtn">Create/Get Chatroom</button>
+            </div>
+        </div>
+        <div class="setup-row" style="margin-top: 10px;">
+            <div style="flex: 1;">
+                <label>Message Pagination (Page, Size):</label>
+                <div style="display: flex; gap: 5px;">
+                    <input type="number" id="messagePage" value="0" min="0" style="width: 60px;" placeholder="Page">
+                    <input type="number" id="messageSize" value="50" min="1" max="100" style="width: 60px;" placeholder="Size">
+                </div>
+            </div>
+            <div style="flex: 1;">
+                <button onclick="loadChatHistoryWithPagination()" id="loadHistoryBtn" disabled style="width: 100%;">📜 Load History (Paginated)</button>
+            </div>
+        </div>
+        <div class="chatroom-info" id="chatroomInfo" style="display: none;">
+            Chatroom ID: <span id="chatroomId"></span>
+        </div>
+    </div>
+
+    <!-- Chat Panels -->
+    <div class="chat-container">
+        <!-- User 1 Panel -->
+        <div class="user-panel user1">
+            <div class="panel-header">
+                <h3><span class="status-dot offline" id="status1"></span>User 1: <span id="userName1">Not connected</span></h3>
+            </div>
+            <div class="token-input">
+                <label>JWT Token for User 1:</label>
+                <textarea id="token1" placeholder="Paste JWT token for first user..."></textarea>
+                <div style="display: flex; gap: 5px;">
+                    <button onclick="connectUser(1)" id="connectBtn1" style="flex: 1;">Connect</button>
+                    <button onclick="disconnectUser(1)" id="disconnectBtn1" class="btn-danger" style="flex: 1;" disabled>Disconnect</button>
+                </div>
+                <div style="display: flex; gap: 5px; margin-top: 5px;">
+                    <button onclick="manualStopHeartbeat(1)" id="stopHeartbeatBtn1" class="btn-danger" style="flex: 1;" disabled>⏸️ Stop Heartbeat</button>
+                    <button onclick="manualStartHeartbeat(1)" id="startHeartbeatBtn1" class="btn-success" style="flex: 1;" disabled>▶️ Resume Heartbeat</button>
+                </div>
+                <div id="heartbeatStatus1" style="font-size: 11px; color: #888; margin-top: 5px; text-align: center;"></div>
+            </div>
+            <div class="messages" id="messages1"></div>
+            <div class="typing-indicator" id="typing1"></div>
+            <div class="input-area">
+                <input type="text" id="input1" placeholder="Type a message..." onkeypress="handleKeyPress(event, 1)" disabled>
+                <button onclick="sendMessage(1)" id="sendBtn1" disabled>Send</button>
+            </div>
+        </div>
+
+        <!-- User 2 Panel -->
+        <div class="user-panel user2">
+            <div class="panel-header">
+                <h3><span class="status-dot offline" id="status2"></span>User 2: <span id="userName2">Not connected</span></h3>
+            </div>
+            <div class="token-input">
+                <label>JWT Token for User 2:</label>
+                <textarea id="token2" placeholder="Paste JWT token for second user..."></textarea>
+                <div style="display: flex; gap: 5px;">
+                    <button onclick="connectUser(2)" id="connectBtn2" style="flex: 1;">Connect</button>
+                    <button onclick="disconnectUser(2)" id="disconnectBtn2" class="btn-danger" style="flex: 1;" disabled>Disconnect</button>
+                </div>
+                <div style="display: flex; gap: 5px; margin-top: 5px;">
+                    <button onclick="manualStopHeartbeat(2)" id="stopHeartbeatBtn2" class="btn-danger" style="flex: 1;" disabled>⏸️ Stop Heartbeat</button>
+                    <button onclick="manualStartHeartbeat(2)" id="startHeartbeatBtn2" class="btn-success" style="flex: 1;" disabled>▶️ Resume Heartbeat</button>
+                </div>
+                <div id="heartbeatStatus2" style="font-size: 11px; color: #888; margin-top: 5px; text-align: center;"></div>
+            </div>
+            <div class="messages" id="messages2"></div>
+            <div class="typing-indicator" id="typing2"></div>
+            <div class="input-area">
+                <input type="text" id="input2" placeholder="Type a message..." onkeypress="handleKeyPress(event, 2)" disabled>
+                <button onclick="sendMessage(2)" id="sendBtn2" disabled>Send</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // State
+        let stompClients = { 1: null, 2: null };
+        let subscriptions = { 1: null, 2: null };
+        let presenceSubscriptions = { 1: null, 2: null };
+        let userNames = { 1: null, 2: null };
+        let chatroomId = null;
+        let heartbeatTimers = { 1: null, 2: null };
+        let userLocations = { 1: null, 2: null };
+
+        // Parse JWT to get user info
+        function parseJwt(token) {
+            try {
+                const base64Url = token.split('.')[1];
+                const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+                const jsonPayload = decodeURIComponent(atob(base64).split('').map(c =>
+                    '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)
+                ).join(''));
+                return JSON.parse(jsonPayload);
+            } catch (e) {
+                return null;
+            }
+        }
+
+        // Fetch inbox for a user
+        async function fetchInbox(userNum, page = null) {
+            const token = document.getElementById(`token${userNum}`).value.trim();
+            if (!token) {
+                alert('Please enter JWT token for User ' + userNum);
+                return;
+            }
+
+            // Get pagination params from inputs if not provided
+            if (page === null) {
+                page = parseInt(document.getElementById('inboxPage').value) || 0;
+            }
+            const size = parseInt(document.getElementById('inboxSize').value) || 30;
+
+            try {
+                const url = `/api/chatrooms?page=${page}&size=${size}`;
+                const response = await fetch(url, {
+                    headers: {
+                        'Authorization': 'Bearer ' + token
+                    }
+                });
+
+                if (!response.ok) throw new Error('Failed to fetch inbox');
+
+                const inbox = await response.json();
+                displayInbox(userNum, inbox, page, size);
+
+                addSystemMessage(userNum, `Inbox loaded: ${inbox.length} conversation(s) (page ${page}, size ${size})`);
+
+            } catch (e) {
+                alert('Failed to fetch inbox: ' + e.message);
+                console.error(e);
+            }
+        }
+
+        // Display inbox items
+        function displayInbox(userNum, inbox, page, size) {
+            const inboxDisplay = document.getElementById('inboxDisplay');
+            const inboxContent = document.getElementById('inboxContent');
+
+            if (inbox.length === 0) {
+                inboxContent.innerHTML = '<p style="color: #888; text-align: center;">No conversations found</p>';
+                inboxDisplay.style.display = 'block';
+                return;
+            }
+
+            let html = `<p style="color: #888; margin-bottom: 10px;">User ${userNum} (${userNames[userNum]}) Inbox - Page ${page}, Size ${size}:</p>`;
+
+            inbox.forEach(item => {
+                const time = new Date(item.lastMessageTime).toLocaleString();
+                const unreadBadge = item.unreadMessageCount > 0
+                    ? `<span class="inbox-unread">${item.unreadMessageCount} unread</span>`
+                    : '<span style="color: #00ff88; font-size: 11px;">✓ Read</span>';
+
+                html += `
+                    <div class="inbox-item">
+                        <div class="inbox-header">
+                            <span class="inbox-user">${item.previewProfile.name || item.previewProfile.username}</span>
+                            ${unreadBadge}
+                        </div>
+                        <div class="inbox-message">${item.lastMessage || '<em>No messages yet</em>'}</div>
+                        <div class="inbox-time">${time}</div>
+                    </div>
+                `;
+            });
+
+            inboxContent.innerHTML = html;
+            inboxDisplay.style.display = 'block';
+        }
+
+        // Mark current chatroom as read
+        async function markCurrentChatroomAsRead() {
+            if (!chatroomId) {
+                alert('No chatroom selected');
+                return;
+            }
+
+            // Determine which user to mark as read (prioritize connected users)
+            let userNum = null;
+            if (stompClients[1]) userNum = 1;
+            else if (stompClients[2]) userNum = 2;
+
+            if (!userNum) {
+                alert('Please connect at least one user');
+                return;
+            }
+
+            const token = document.getElementById(`token${userNum}`).value.trim();
+            if (!token) {
+                alert('Token missing for user ' + userNum);
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/chatrooms/${chatroomId}/mark-read`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': 'Bearer ' + token
+                    }
+                });
+
+                if (!response.ok) throw new Error('Failed to mark as read');
+
+                addSystemMessage(userNum, '✓ Chatroom marked as read');
+                alert(`User ${userNum} marked this chatroom as read`);
+
+            } catch (e) {
+                alert('Failed to mark as read: ' + e.message);
+                console.error(e);
+            }
+        }
+
+        // Delete chat for a specific user
+        async function deleteChatForUser(userNum) {
+            if (!chatroomId) {
+                alert('No chatroom selected');
+                return;
+            }
+
+            const token = document.getElementById(`token${userNum}`).value.trim();
+            if (!token) {
+                alert('Token missing for user ' + userNum);
+                return;
+            }
+
+            const confirmMsg = 'Delete this chat for User ' + userNum + '? This will:\n' +
+                '- Remove it from their inbox\n' +
+                '- Hide chat history for them only\n' +
+                '- Chat reappears if a new message is sent';
+
+            if (!confirm(confirmMsg)) {
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/chatrooms/${chatroomId}/delete`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': 'Bearer ' + token
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.errorMessage || 'Failed to delete chat');
+                }
+
+                addSystemMessage(userNum, '🗑️ Chat deleted from your inbox');
+                alert(`User ${userNum} deleted this chat from their inbox`);
+
+                // Clear messages for this user
+                const messagesDiv = document.getElementById(`messages${userNum}`);
+                messagesDiv.innerHTML = '';
+                addSystemMessage(userNum, 'Chat history cleared. Send a new message to restore the chat.');
+
+            } catch (e) {
+                alert('Failed to delete chat: ' + e.message);
+                console.error(e);
+            }
+        }
+
+        // Create or get chatroom
+        async function createChatroom() {
+            const providerIdA = document.getElementById('providerIdA').value.trim();
+            const providerIdB = document.getElementById('providerIdB').value.trim();
+
+            // Get token from either user that's filled in
+            const token = document.getElementById('token1').value.trim() ||
+                         document.getElementById('token2').value.trim();
+
+            if (!providerIdA || !providerIdB) {
+                alert('Please enter both provider IDs');
+                return;
+            }
+            if (!token) {
+                alert('Please enter at least one JWT token first');
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/chatrooms', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + token
+                    },
+                    body: JSON.stringify({ userAId: providerIdA, userBId: providerIdB })
+                });
+
+                if (!response.ok) throw new Error('Failed to create chatroom');
+
+                const data = await response.json();
+                chatroomId = data.id;
+
+                document.getElementById('chatroomId').textContent = chatroomId;
+                document.getElementById('chatroomInfo').style.display = 'block';
+                document.getElementById('markReadBtn').disabled = false;
+                document.getElementById('deleteBtn1').disabled = false;
+                document.getElementById('deleteBtn2').disabled = false;
+                document.getElementById('loadHistoryBtn').disabled = false;
+
+                addSystemMessage(1, 'Chatroom ready: ' + chatroomId);
+                addSystemMessage(2, 'Chatroom ready: ' + chatroomId);
+
+                // Load chat history for both panels
+                await loadChatHistory(token);
+
+                // If users are already connected, subscribe them
+                if (stompClients[1]) subscribeUser(1);
+                if (stompClients[2]) subscribeUser(2);
+
+            } catch (e) {
+                alert('Failed to create chatroom: ' + e.message);
+            }
+        }
+
+        // Load chat history from server with pagination
+        async function loadChatHistoryWithPagination() {
+            if (!chatroomId) {
+                alert('No chatroom selected');
+                return;
+            }
+
+            const token1 = document.getElementById('token1').value.trim();
+            const token2 = document.getElementById('token2').value.trim();
+
+            if (!token1 && !token2) {
+                alert('Please enter at least one JWT token');
+                return;
+            }
+
+            const page = parseInt(document.getElementById('messagePage').value) || 0;
+            const size = parseInt(document.getElementById('messageSize').value) || 50;
+            const url = `/api/chatrooms/${chatroomId}/messages?page=${page}&size=${size}`;
+
+            // Clear existing messages
+            document.getElementById('messages1').innerHTML = '';
+            document.getElementById('messages2').innerHTML = '';
+
+            // Load for User 1 if they have a token
+            if (token1) {
+                try {
+                    const response = await fetch(url, {
+                        headers: {
+                            'Authorization': 'Bearer ' + token1
+                        }
+                    });
+
+                    if (response.ok) {
+                        const messages = await response.json();
+
+                        if (messages.length === 0) {
+                            addSystemMessage(1, `No messages on page ${page}`);
+                        } else {
+                            addSystemMessage(1, `Loading ${messages.length} message(s) (page ${page}, size ${size})...`);
+
+                            // Backend returns messages in DESC order (newest first)
+                            // Reverse to display chronologically (oldest at top, newest at bottom)
+                            messages.reverse().forEach(msg => {
+                                const isSentByUser1 = msg.senderId === userNames[1];
+                                addMessage(1, msg.content, isSentByUser1, msg.senderId, msg.createdAt);
+                            });
+                        }
+                    }
+                } catch (e) {
+                    alert('Failed to load paginated messages for User 1: ' + e.message);
+                    console.error(e);
+                }
+            }
+
+            // Load for User 2 if they have a token
+            if (token2) {
+                try {
+                    const response = await fetch(url, {
+                        headers: {
+                            'Authorization': 'Bearer ' + token2
+                        }
+                    });
+
+                    if (response.ok) {
+                        const messages = await response.json();
+
+                        if (messages.length === 0) {
+                            addSystemMessage(2, `No messages on page ${page}`);
+                        } else {
+                            addSystemMessage(2, `Loading ${messages.length} message(s) (page ${page}, size ${size})...`);
+
+                            // Backend returns messages in DESC order (newest first)
+                            // Reverse to display chronologically (oldest at top, newest at bottom)
+                            messages.reverse().forEach(msg => {
+                                const isSentByUser2 = msg.senderId === userNames[2];
+                                addMessage(2, msg.content, isSentByUser2, msg.senderId, msg.createdAt);
+                            });
+                        }
+                    }
+                } catch (e) {
+                    alert('Failed to load paginated messages for User 2: ' + e.message);
+                    console.error(e);
+                }
+            }
+        }
+
+        // Load chat history from server
+        async function loadChatHistory(token) {
+            if (!chatroomId) return;
+
+            // Load history separately for each user with their own token
+            const token1 = document.getElementById('token1').value.trim();
+            const token2 = document.getElementById('token2').value.trim();
+
+            // Load for User 1 if they have a token
+            if (token1) {
+                try {
+                    const response = await fetch(`/api/chatrooms/${chatroomId}/messages`, {
+                        headers: {
+                            'Authorization': 'Bearer ' + token1
+                        }
+                    });
+
+                    if (response.ok) {
+                        const messages = await response.json();
+
+                        if (messages.length === 0) {
+                            addSystemMessage(1, 'No previous messages');
+                        } else {
+                            addSystemMessage(1, `Loading ${messages.length} previous message(s)...`);
+
+                            // Backend returns messages in DESC order (newest first)
+                            // Reverse to display chronologically (oldest at top, newest at bottom)
+                            messages.reverse().forEach(msg => {
+                                const isSentByUser1 = msg.senderId === userNames[1];
+                                addMessage(1, msg.content, isSentByUser1, msg.senderId, msg.createdAt);
+                            });
+                        }
+                    }
+                } catch (e) {
+                    console.error('Failed to load chat history for User 1:', e);
+                    addSystemMessage(1, 'Failed to load history');
+                }
+            }
+
+            // Load for User 2 if they have a token
+            if (token2) {
+                try {
+                    const response = await fetch(`/api/chatrooms/${chatroomId}/messages`, {
+                        headers: {
+                            'Authorization': 'Bearer ' + token2
+                        }
+                    });
+
+                    if (response.ok) {
+                        const messages = await response.json();
+
+                        if (messages.length === 0) {
+                            addSystemMessage(2, 'No previous messages');
+                        } else {
+                            addSystemMessage(2, `Loading ${messages.length} previous message(s)...`);
+
+                            // Backend returns messages in DESC order (newest first)
+                            // Reverse to display chronologically (oldest at top, newest at bottom)
+                            messages.reverse().forEach(msg => {
+                                const isSentByUser2 = msg.senderId === userNames[2];
+                                addMessage(2, msg.content, isSentByUser2, msg.senderId, msg.createdAt);
+                            });
+                        }
+                    }
+                } catch (e) {
+                    console.error('Failed to load chat history for User 2:', e);
+                    addSystemMessage(2, 'Failed to load history');
+                }
+            }
+        }
+
+        // Connect a user
+        function connectUser(userNum) {
+            const token = document.getElementById(`token${userNum}`).value.trim();
+            if (!token) {
+                alert('Please enter a JWT token');
+                return;
+            }
+
+            const payload = parseJwt(token);
+            if (!payload) {
+                alert('Invalid JWT token');
+                return;
+            }
+
+            userNames[userNum] = payload.sub || payload.name || 'Unknown';
+            document.getElementById(`userName${userNum}`).textContent = userNames[userNum];
+
+            const url = 'ws://localhost:8080/api/ws?token=' + encodeURIComponent(token);
+            const socket = new WebSocket(url);
+            const client = Stomp.over(socket);
+
+            client.debug = null; // Disable debug logs
+
+            client.connect({},
+                function(frame) {
+                    stompClients[userNum] = client;
+                    updateConnectionStatus(userNum, true);
+                    addSystemMessage(userNum, 'Connected as ' + userNames[userNum]);
+
+                    // Auto-fill provider ID
+                    document.getElementById(userNum === 1 ? 'providerIdA' : 'providerIdB').value = userNames[userNum];
+
+                    // Get location and send initial heartbeat with location
+                    getUserLocation(userNum);
+
+                    // Start presence heartbeat (every 10 seconds)
+                    startHeartbeat(userNum);
+
+                    // Subscribe if chatroom exists
+                    if (chatroomId) subscribeUser(userNum);
+                },
+                function(error) {
+                    addSystemMessage(userNum, 'Connection failed: ' + error);
+                    updateConnectionStatus(userNum, false);
+                }
+            );
+        }
+
+        // Disconnect user
+        function disconnectUser(userNum) {
+            if (stompClients[userNum]) {
+                stopHeartbeat(userNum);
+
+                if (subscriptions[userNum]) {
+                    subscriptions[userNum].unsubscribe();
+                    subscriptions[userNum] = null;
+                }
+                if (presenceSubscriptions[userNum]) {
+                    presenceSubscriptions[userNum].unsubscribe();
+                    presenceSubscriptions[userNum] = null;
+                }
+
+                stompClients[userNum].disconnect(() => {
+                    addSystemMessage(userNum, 'Disconnected');
+                    updateConnectionStatus(userNum, false);
+                    stompClients[userNum] = null;
+                });
+            }
+        }
+
+        // Get user location from browser
+        function getUserLocation(userNum) {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        userLocations[userNum] = {
+                            latitude: position.coords.latitude,
+                            longitude: position.coords.longitude
+                        };
+                        addSystemMessage(userNum, `Location: ${userLocations[userNum].latitude.toFixed(4)}, ${userLocations[userNum].longitude.toFixed(4)}`);
+
+                        // Send first heartbeat with location
+                        sendHeartbeat(userNum, true);
+                    },
+                    (error) => {
+                        addSystemMessage(userNum, 'Location access denied or unavailable');
+                        // Send heartbeat without location
+                        sendHeartbeat(userNum, false);
+                    }
+                );
+            } else {
+                addSystemMessage(userNum, 'Geolocation not supported');
+                sendHeartbeat(userNum, false);
+            }
+        }
+
+        // Start heartbeat timer
+        function startHeartbeat(userNum) {
+            // Clear existing timer
+            stopHeartbeat(userNum);
+
+            // Send heartbeat every 10 seconds (without location)
+            heartbeatTimers[userNum] = setInterval(() => {
+                sendHeartbeat(userNum, false);
+            }, 10000);
+
+            const statusDiv = document.getElementById(`heartbeatStatus${userNum}`);
+            if (statusDiv) {
+                statusDiv.textContent = '▶️ Heartbeat RUNNING - sending every 10s';
+                statusDiv.style.color = '#00ff88';
+            }
+
+            addSystemMessage(userNum, 'Heartbeat started (10s interval)');
+        }
+
+        // Stop heartbeat timer
+        function stopHeartbeat(userNum) {
+            if (heartbeatTimers[userNum]) {
+                clearInterval(heartbeatTimers[userNum]);
+                heartbeatTimers[userNum] = null;
+            }
+        }
+
+        // Send heartbeat (presence ping)
+        function sendHeartbeat(userNum, includeLocation) {
+            if (!stompClients[userNum]) return;
+
+            const heartbeat = { type: "ping" };
+
+            if (includeLocation && userLocations[userNum]) {
+                heartbeat.latitude = userLocations[userNum].latitude;
+                heartbeat.longitude = userLocations[userNum].longitude;
+                console.log(`User ${userNum}: Sending heartbeat WITH location`, heartbeat);
+            } else {
+                console.log(`User ${userNum}: Sending heartbeat WITHOUT location`);
+            }
+
+            stompClients[userNum].send('/app/presence.ping', {}, JSON.stringify(heartbeat));
+        }
+
+        // Manual stop heartbeat (for testing offline behavior)
+        function manualStopHeartbeat(userNum) {
+            stopHeartbeat(userNum);
+
+            const stopBtn = document.getElementById(`stopHeartbeatBtn${userNum}`);
+            const startBtn = document.getElementById(`startHeartbeatBtn${userNum}`);
+            const statusDiv = document.getElementById(`heartbeatStatus${userNum}`);
+
+            stopBtn.disabled = true;
+            startBtn.disabled = false;
+
+            statusDiv.textContent = '⏸️ Heartbeat STOPPED - You will go offline in 30s';
+            statusDiv.style.color = '#e94560';
+
+            addSystemMessage(userNum, '⚠️ Heartbeat manually stopped - cache will expire in 30s');
+            console.log(`User ${userNum}: Heartbeat stopped manually`);
+        }
+
+        // Manual start heartbeat (resume after stopping)
+        function manualStartHeartbeat(userNum) {
+            if (!stompClients[userNum]) {
+                alert('Not connected');
+                return;
+            }
+
+            // Send immediate heartbeat, then start timer
+            sendHeartbeat(userNum, false);
+            startHeartbeat(userNum);
+
+            const stopBtn = document.getElementById(`stopHeartbeatBtn${userNum}`);
+            const startBtn = document.getElementById(`startHeartbeatBtn${userNum}`);
+            const statusDiv = document.getElementById(`heartbeatStatus${userNum}`);
+
+            stopBtn.disabled = false;
+            startBtn.disabled = true;
+
+            statusDiv.textContent = '▶️ Heartbeat RUNNING - sending every 10s';
+            statusDiv.style.color = '#00ff88';
+
+            addSystemMessage(userNum, '✅ Heartbeat resumed');
+            console.log(`User ${userNum}: Heartbeat resumed`);
+        }
+
+        // Subscribe user to chatroom
+        function subscribeUser(userNum) {
+            if (!stompClients[userNum] || !chatroomId) return;
+
+            // Unsubscribe from previous
+            if (subscriptions[userNum]) {
+                subscriptions[userNum].unsubscribe();
+            }
+            if (presenceSubscriptions[userNum]) {
+                presenceSubscriptions[userNum].unsubscribe();
+            }
+
+            // Subscribe to chat messages
+            const dest = '/topic/chatroom.' + chatroomId;
+            subscriptions[userNum] = stompClients[userNum].subscribe(dest, function(message) {
+                const data = JSON.parse(message.body);
+                const isSent = data.senderId === userNames[userNum];
+                addMessage(userNum, data.content, isSent, data.senderId, data.createdAt);
+            });
+
+            // Subscribe to presence updates
+            const presenceDest = '/topic/chatroom.' + chatroomId + '/presence';
+            presenceSubscriptions[userNum] = stompClients[userNum].subscribe(presenceDest, function(message) {
+                const data = JSON.parse(message.body);
+                handlePresenceUpdate(userNum, data.providerId, data.status);
+            });
+
+            addSystemMessage(userNum, 'Subscribed to chatroom');
+        }
+
+        // Handle presence update from other user
+        function handlePresenceUpdate(userNum, providerId, status) {
+            // Only show presence of the OTHER user, not ourselves
+            if (providerId === userNames[userNum]) return;
+
+            const isOnline = status === 'ONLINE';
+
+            // Show system message about partner's status change
+            addSystemMessage(userNum, `${providerId} is now ${isOnline ? 'online 🟢' : 'offline 🔴'}`);
+        }
+
+        // Update partner's online status in the UI
+        function updatePartnerStatus(userNum, partnerId, isOnline) {
+            // Could add a visual indicator for partner status
+        }
+
+        // Update connection status
+        function updateConnectionStatus(userNum, connected) {
+            const statusDot = document.getElementById(`status${userNum}`);
+            const connectBtn = document.getElementById(`connectBtn${userNum}`);
+            const disconnectBtn = document.getElementById(`disconnectBtn${userNum}`);
+            const stopHeartbeatBtn = document.getElementById(`stopHeartbeatBtn${userNum}`);
+            const startHeartbeatBtn = document.getElementById(`startHeartbeatBtn${userNum}`);
+            const input = document.getElementById(`input${userNum}`);
+            const sendBtn = document.getElementById(`sendBtn${userNum}`);
+
+            statusDot.className = 'status-dot ' + (connected ? 'online' : 'offline');
+            connectBtn.textContent = connected ? 'Connected ✓' : 'Connect';
+            connectBtn.disabled = connected;
+            disconnectBtn.disabled = !connected;
+
+            // Heartbeat control buttons only enabled when connected
+            if (connected) {
+                stopHeartbeatBtn.disabled = false;
+                startHeartbeatBtn.disabled = true; // Resume button disabled initially (heartbeat is running)
+            } else {
+                stopHeartbeatBtn.disabled = true;
+                startHeartbeatBtn.disabled = true;
+                document.getElementById(`heartbeatStatus${userNum}`).textContent = '';
+            }
+
+            input.disabled = !connected || !chatroomId;
+            sendBtn.disabled = !connected || !chatroomId;
+        }
+
+        // Add a chat message
+        function addMessage(userNum, content, isSent, senderId, timestamp) {
+            const messagesDiv = document.getElementById(`messages${userNum}`);
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'message ' + (isSent ? 'sent' : 'received');
+
+            const time = timestamp ? new Date(timestamp).toLocaleTimeString() : new Date().toLocaleTimeString();
+            messageDiv.innerHTML = `
+                ${content}
+                <div class="meta">${isSent ? 'You' : senderId} • ${time}</div>
+            `;
+
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        // Add system message
+        function addSystemMessage(userNum, text) {
+            const messagesDiv = document.getElementById(`messages${userNum}`);
+            const div = document.createElement('div');
+            div.className = 'system-message';
+            div.textContent = text;
+            messagesDiv.appendChild(div);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        // Send message
+        function sendMessage(userNum) {
+            const input = document.getElementById(`input${userNum}`);
+            const content = input.value.trim();
+
+            if (!content || !stompClients[userNum] || !chatroomId) return;
+
+            const message = {
+                chatroomId: chatroomId,
+                content: content
+            };
+
+            stompClients[userNum].send('/app/chat.sendMessage', {}, JSON.stringify(message));
+            input.value = '';
+        }
+
+        // Handle Enter key
+        function handleKeyPress(event, userNum) {
+            if (event.key === 'Enter') {
+                sendMessage(userNum);
+            }
+        }
+
+        // Enable inputs when chatroom is ready
+        function checkInputsState() {
+            [1, 2].forEach(userNum => {
+                const input = document.getElementById(`input${userNum}`);
+                const sendBtn = document.getElementById(`sendBtn${userNum}`);
+                const connected = !!stompClients[userNum];
+                input.disabled = !connected || !chatroomId;
+                sendBtn.disabled = !connected || !chatroomId;
+            });
+        }
+
+        // Watch for chatroom creation
+        const originalChatroomId = chatroomId;
+        setInterval(() => {
+            if (chatroomId !== originalChatroomId) checkInputsState();
+        }, 500);
+    </script>
+</body>
+</html>
+

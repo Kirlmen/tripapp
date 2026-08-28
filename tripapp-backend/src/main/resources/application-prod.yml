@@ -1,0 +1,30 @@
+spring:
+  config:
+    activate:
+      on-profile: prod
+
+  datasource:
+    hikari:
+      maximum-pool-size: 20  # Higher for more concurrent users
+      minimum-idle: 10
+      connection-timeout: 30000
+server:
+  error:
+    include-stacktrace: always
+    include-binding-errors: always
+    include-message: always
+
+logging:
+  level:
+    org.springframework.security: WARN
+    org.springframework.security.web: WARN
+    org.springframework.security.web.authentication.www.BasicAuthenticationFilter: WARN
+    org.springframework.security.web.FilterChainProxy: WARN
+    org.springframework.security.authentication.dao.DaoAuthenticationProvider: WARN
+    com.tripapp.backend: INFO
+provider.apple.id: ${PROVIDER_APPLE_APP_ID}
+
+swagger:
+  auth:
+    username: ${SWAGGER_USERNAME}
+    password: ${SWAGGER_PASSWORD}

@@ -1,0 +1,44 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    container_name: tripapp-db
+    environment:
+      POSTGRES_DB: tripapp
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - tripapp-db-data:/var/lib/postgresql/data
+      # Applied once, on first init of an empty volume. The image enables the
+      # PostGIS extension before this runs, which schema.sql needs for the
+      # geography(Point,4326) column on trips.
+      - ./src/main/resources/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d tripapp"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  tripapp:
+    image: tripapp-backend:latest
+    container_name: tripapp
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: "curl --fail --silent localhost:8080/actuator/health/readiness | grep UP || exit 1"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  tripapp-db-data:

@@ -1,0 +1,67 @@
+spring:
+  messages:
+    basename: messages
+  datasource:
+    url: ${DB_URL}
+    driver-class-name: org.postgresql.Driver
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  jpa:
+    show-sql: true
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        ddl-auto: validate
+        database-platform: org.hibernate.spatial.dialect.postgis.PostgisPG95Dialect
+
+  application:
+    name: tripapp-backend
+  profiles:
+    active: ${ACTIVE_PROFILE:dev}
+  servlet:
+    multipart:
+      max-file-size: 7MB
+      max-request-size: 7MB
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, metrics, prometheus
+  endpoint:
+    prometheus:
+      enabled: true
+
+logging:
+  pattern:
+    console: ${LOGPATTERN_CONSOLE:%green(%d{HH:mm:ss.SSS}) %blue(%-5level) %red([%thread]) %yellow(%logger{15}) - %msg%n}
+  level:
+    org.hibernate.SQL: off
+    org.hibernate.type.descriptor.sql.BasicBinder: off
+    org.hibernate.engine.jdbc.spi.SqlExceptionHelper: off
+    org.springframework.security: off
+    org.springframework.web.socket: off  # Turn off WebSocket framework logs (EOFException noise)
+    # Presence debugging
+    com.tripapp.backend.presence: DEBUG
+    com.tripapp.backend.shared.integration.websocket.ChatWsEventListener: INFO
+    com.tripapp.backend.chat.ChatService: off
+
+
+server:
+  forward-headers-strategy: framework
+  # Tomcat-specific settings for WebSocket support
+  tomcat:
+    connection-timeout: 60000  # 60 seconds - for WebSocket handshake
+    keep-alive-timeout: 60000  # Keep connections alive for WebSocket
+    max-keep-alive-requests: 100
+
+cloudflare:
+  r2-public:
+    endpoint: ${R2_ENDPOINT}
+    public-base-url: ${R2_PUBLIC_BASE_URL}
+    access-key: ${R2_ACCESS_KEY}
+    secret-key: ${R2_SECRET_KEY}
+    bucket-name: ${R2_BUCKET_NAME:tripapp-bucket}
+    folders:
+      avatars: avatars/
+      thumbnails: trips/thumbnails/
